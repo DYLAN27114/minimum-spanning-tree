@@ -1,0 +1,32 @@
+services:
+  - type: web
+    name: line-restaurant-reservation
+    runtime: python
+    plan: 0.5c-512mb
+    buildCommand: python -m unittest -v
+    startCommand: python app.py
+    disk:
+      name: reservation-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.4
+      - key: DATABASE_PATH
+        value: /var/data/reservations.sqlite3
+      - key: LINE_CHANNEL_SECRET
+        sync: false
+      - key: LINE_CHANNEL_ACCESS_TOKEN
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USERNAME
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_FROM
+        sync: false

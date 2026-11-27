@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="LINE 餐廳訂位助理示例。">
+  <title>LINE 餐廳訂位助理</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --green: #06c755;
+      --green-dark: #078b43;
+      --ink: #1d2730;
+      --muted: #64737d;
+      --line: #dce5e8;
+      --surface: #fff;
+      --background: #f0f5f2;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(circle at 50% -10%, #d7f6e1 0, var(--background) 48%);
+      color: var(--ink);
+      font: 16px/1.65 system-ui, -apple-system, "Microsoft JhengHei", sans-serif;
+    }
+    main { width: min(680px, 92vw); margin: 0 auto; padding: 38px 0 52px; }
+    .brand { display: flex; align-items: center; gap: 10px; color: var(--green-dark); font-weight: 800; }
+    .brand-mark {
+      display: grid; width: 38px; height: 38px; place-items: center;
+      border-radius: 12px; background: var(--green); color: white; font-size: 20px;
+    }
+    h1 { margin: 24px 0 8px; font-size: clamp(30px, 6vw, 48px); line-height: 1.2; }
+    h2 { margin: 0 0 12px; font-size: 20px; }
+    p { margin: 8px 0; }
+    .subtitle { color: var(--muted); margin-bottom: 24px; }
+    .grid { display: grid; gap: 16px; }
+    .card {
+      border: 1px solid var(--line); border-radius: 18px; background: var(--surface);
+      box-shadow: 0 12px 32px rgba(27, 69, 48, .07); padding: 22px;
+    }
+    .chat { background: #8da49a; display: grid; align-content: start; gap: 12px; }
+    .bubble {
+      width: fit-content; max-width: 90%; border-radius: 15px; background: white;
+      padding: 11px 14px; white-space: pre-line; box-shadow: 0 2px 6px #00000014;
+    }
+    .bubble.user { justify-self: end; background: #d5f8c6; }
+    .bubble.answer { border-top-left-radius: 4px; }
+    .speaker { display: block; margin-bottom: 3px; color: var(--muted); font-size: 12px; }
+    .label { color: var(--green-dark); font-size: 12px; font-weight: 800; letter-spacing: .06em; }
+    code {
+      display: block; margin-top: 12px; padding: 14px; border-radius: 10px;
+      background: #f2f7f4; color: #155e36; font: 14px/1.8 ui-monospace, Consolas, monospace;
+      white-space: pre-wrap; overflow-wrap: anywhere;
+    }
+    ol { margin: 0; padding-left: 22px; }
+    li + li { margin-top: 7px; }
+    .button {
+      display: inline-flex; align-items: center; justify-content: center;
+      margin-top: 16px; min-height: 46px; padding: 10px 18px; border-radius: 999px;
+      background: var(--green); color: #fff; font-weight: 800; text-decoration: none;
+    }
+    .button:hover { background: var(--green-dark); }
+    .note { color: var(--muted); font-size: 13px; margin-top: 12px; }
+    @media (max-width: 680px) { main { padding-top: 24px; } }
+  </style>
+</head>
+<body>
+<main>
+  <div class="brand"><span class="brand-mark" aria-hidden="true">L</span> LINE 個人助理 · 餐廳訂位</div>
+  <h1>餐廳訂位對話示例</h1>
+  <p class="subtitle">營業時間 17:00–20:00｜雙人桌 6 張｜四人桌 6 張</p>
+
+  <div class="grid">
+    <section class="card chat" aria-label="LINE 訂位對話示例">
+      <div class="label">LINE 訂位助理</div>
+      <div class="bubble user"><span class="speaker">顧客</span>日期：2026-12-01；時間：18:30；人數：2；Email：guest@example.com</div>
+      <div class="bubble answer"><span class="speaker">LINE 助理</span>已預約成功！日期：2026-12-01；時間：18:30；人數：2人；桌位：雙人桌-1；Email：guest@example.com</div>
+      <div class="bubble user"><span class="speaker">顧客</span>日期：2026-12-01；時間：16:30；人數：2；Email：guest@example.com</div>
+      <div class="bubble answer"><span class="speaker">LINE 助理</span>無法符合營業時間：餐廳營業時間為 17:00 至 20:00。</div>
+    </section>
+  </div>
+</main>
+</body>
+</html>
