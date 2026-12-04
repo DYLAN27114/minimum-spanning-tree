@@ -2,217 +2,33 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport"="width=device-width, initial-scale=1">
-  <title>最小生成樹 - MST</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="資料結構與演算法互動作業：排隊、二元樹、排序、雜湊、圖形搜尋與最小生成樹。">
+  <title>資料結構與演算法作業展示</title>
   <style>
-    :root {
-      color-scheme: dark;
-      --bg: #09111f;
-      --panel: #111c2e;
-      --line: #46566d;
-      --text: #edf4ff;
-      --muted: #9fb0c9;
-      --accent: #4cc9f0;
-      --chosen: #ffd166;
-      --good: #58d68d;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      min-height: 100vh;
-      font-family: system-ui, -apple-system, "Microsoft JhengHei", sans-serif;
-      background: radial-gradient(circle at top, #172b48 0, var(--bg) 55%);
-      color: var(--text);
-    }
-    main { width: min(1120px, 94vw); margin: 0 auto; padding: 28px 0 40px; }
-    h1 { margin: 0 0 6px; font-size: clamp(28px, 5vw, 48px); }
-    .subtitle { margin: 0 0 22px; color: var(--muted); }
-    .layout { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 18px; }
-    .card {
-      border: 1px solid #263a58;
-      border-radius: 18px;
-      background: rgba(17, 28, 46, .92);
-      box-shadow: 0 18px 50px rgba(0,0,0,.28);
-    }
-    #graphWrap { position: relative; min-height: 540px; overflow: hidden; }
-    svg { width: 100%; height: 540px; display: block; }
-    .edge { stroke: var(--line); stroke-width: 3; }
-    .edge.selected { stroke: var(--chosen); stroke-width: 7; }
-    .edge-label {
-      fill: var(--text); font-weight: 800; font-size: 17px; paint-order: stroke;
-      stroke: var(--panel); stroke-width: 7px; stroke-linejoin: round;
-    }
-    .node { fill: #1b3152; stroke: var(--accent); stroke-width: 4; }
-    .node-text { fill: white; font-size: 25px; font-weight: 800; text-anchor: middle; dominant-baseline: middle; }
-    aside { padding: 18px; }
-    h2 { margin: 0 0 14px; font-size: 20px; }
-    label { display: block; color: var(--muted); font-size: 13px; margin: 12px 0 6px; }
-    input, select, button {
-      width: 100%;
-      border-radius: 10px;
-      border: 1px solid #355175;
-      background: #0b1524;
-      color: var(--text);
-      padding: 11px;
-      font: inherit;
-    }
-    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    button {
-      cursor: pointer;
-      font-weight: 800;
-      margin-top: 10px;
-      border: none;
-      background: var(--accent);
-      color: #06111f;
-    }
-    button.secondary { background: #263b5a; color: var(--text); }
-    #result {
-      margin-top: 16px;
-      padding: 14px;
-      border-radius: 12px;
-      background: #091321;
-      min-height: 92px;
-    }
-    #total { color: var(--good); font-size: 30px; font-weight: 900; }
-    #path { color: var(--muted); line-height: 1.7; }
-    @media (max-width: 800px) {
-      .layout { grid-template-columns: 1fr; }
-      #graphWrap, svg { min-height: 430px; height: 430px; }
-    }
+    :root{color-scheme:light;--ink:#17212b;--muted:#586878;--line:#dce4ec;--bg:#f4f7fb;--card:#fff;--accent:#2563eb;--green:#0f766e}
+    *{box-sizing:border-box}body{margin:0;background:linear-gradient(145deg,#eaf2ff,#f7f9fc 55%);color:var(--ink);font:16px/1.65 system-ui,-apple-system,"Microsoft JhengHei",sans-serif}
+    main{width:min(1080px,92vw);margin:auto;padding:40px 0 56px}h1{font-size:clamp(30px,5vw,46px);line-height:1.2;margin:0}h2{font-size:21px;margin:0 0 8px}p{margin:8px 0}.intro{color:var(--muted);max-width:760px;margin:12px 0 26px}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}.card{padding:20px;border:1px solid var(--line);border-radius:16px;background:var(--card);box-shadow:0 10px 28px #1934520c;display:flex;flex-direction:column}
+    .date{font-size:12px;font-weight:800;color:var(--green);letter-spacing:.04em}.card p{color:var(--muted);flex:1}.card a,.extra a{color:var(--accent);font-weight:800;text-decoration:none}.card a:hover,.extra a:hover{text-decoration:underline}
+    .tag{display:inline-block;background:#edf3ff;color:#31517c;border-radius:20px;padding:3px 9px;font-size:12px;margin:4px 4px 0 0}.extra{margin-top:20px;padding:16px;border:1px solid var(--line);border-radius:14px;background:#fff;color:var(--muted)}
+    footer{margin-top:22px;color:var(--muted);font-size:13px}@media(max-width:600px){main{padding-top:26px}}
   </style>
 </head>
 <body>
 <main>
-  <h1>最小生成樹</h1>
-  <p class="subtitle">A 與 F 位於左右兩側，B、C、D、E 形成正方形。隨機產生任意兩點之間的 cost，再使用 Kruskal演算法計算。</p>
-  <div class="layout">
-    <section class="card" id="graphWrap" aria-label="六點圖形">
-      <svg id="graph" viewBox="0 0 760 540"></svg>
-    </section>
-    <aside class="card">
-      <h2>設定與計算</h2>
-      <label for="from">起點</label>
-      <div class="row">
-        <select id="from"></select>
-        <select id="to"></select>
-      </div>
-      <label for="cost">這兩點之間的 cost</label>
-      <input id="cost" type="number" min="1" max="99" value="10">
-      <button id="apply" type="button">套用成本並顯示</button>
-      <button id="randomize" class="secondary" type="button">隨機產生所有 cost</button>
-      <button id="calculate" type="button">計算最小生成樹</button>
-      <div id="result" aria-live="polite">
-        <div>最小總成本</div>
-        <div id="total">—</div>
-        <div id="path">請先產生成本並計算。</div>
-      </div>
-    </aside>
-  </div>
+  <h1>資料結構與演算法</h1>
+  <p class="intro">互動式作業展示網站。每個主題都可以直接操作，查看演算法執行結果，並附上原理、複雜度或實驗心得。點選作業卡片開始操作。</p>
+  <section class="grid" aria-label="作業列表">
+    <article class="card"><span class="date">10/2｜佇列</span><h2>排隊系統</h2><p>以先進先出（FIFO）模擬顧客取號、加入隊伍及叫號，顯示目前等待順序。</p><div><span class="tag">enqueue</span><span class="tag">dequeue</span><span class="tag">FIFO</span></div><p><a href="./queue.html">開啟排隊系統 →</a></p></article>
+    <article class="card"><span class="date">10/2｜樹狀結構</span><h2>二元搜尋樹</h2><p>插入數值並觀察樹形，逐步搜尋，展示中序、前序與後序走訪結果。</p><div><span class="tag">插入</span><span class="tag">搜尋</span><span class="tag">走訪</span></div><p><a href="./binary-tree.html">開啟二元樹 →</a></p></article>
+    <article class="card"><span class="date">10/16｜排序</span><h2>堆積排序</h2><p>互動建立最大堆積並連續取出最大值排序，附上與氣泡排序的時間複雜度比較。</p><div><span class="tag">Max Heap</span><span class="tag">O(n log n)</span><span class="tag">比較</span></div><p><a href="./heap-sort.html">開啟堆積排序 →</a></p></article>
+    <article class="card"><span class="date">10/16｜雜湊</span><h2>雜湊表與鏈結串列</h2><p>使用除留餘數法計算索引，以鏈結串列處理碰撞，支援新增、查詢與刪除。</p><div><span class="tag">key mod m</span><span class="tag">chaining</span><span class="tag">collision</span></div><p><a href="./hash-table.html">開啟雜湊表 →</a></p></article>
+    <article class="card"><span class="date">10/16｜圖形搜尋</span><h2>BFS 與 DFS</h2><p>在六個頂點的圖中選擇不同起點，實測廣度優先與深度優先走訪順序。</p><div><span class="tag">六個起點</span><span class="tag">BFS</span><span class="tag">DFS</span></div><p><a href="./bfs-dfs.html">開啟 BFS/DFS →</a></p></article>
+    <article class="card"><span class="date">11/6｜生成樹</span><h2>Kruskal 最小生成樹</h2><p>六個頂點 A–F、九條固定權重邊，逐步檢查成環情況，計算最低總成本 13。</p><div><span class="tag">A–F</span><span class="tag">9 條邊</span><span class="tag">總成本 13</span></div><p><a href="./minimum-spanning-tree.html">開啟最小生成樹 →</a></p></article>
+  </section>
+  <section class="extra"><strong>額外示範：</strong> <a href="./shortest-path.html">A 到 F 最短路徑</a></section>
+  <footer>每個互動頁面皆可在瀏覽器直接執行；資料只在目前頁面運作，不會上傳。</footer>
 </main>
-<script>
-const nodes = ['A', 'B', 'C', 'D', 'E', 'F'];
-const positions = { A:[70,270], B:[280,150], C:[480,150], D:[480,390], E:[280,390], F:[690,270] };
-const svg = document.getElementById('graph');
-let edges = [];
-let selectedEdge = new Set();
-
-for (const from of nodes) {
-  document.getElementById('from').insertAdjacentHTML('beforeend', `<option>${from}</option>`);
-  document.getElementById('to').insertAdjacentHTML('beforeend', `<option>${from}</option>`);
-}
-document.getElementById('to').value = 'B';
-
-function makeEdges() {
-  edges = [];
-  for (let i = 0; i < nodes.length; i++) {
-    for (let j = i + 1; j < nodes.length; j++) {
-      edges.push({ from: nodes[i], to: nodes[j], cost: Math.floor(Math.random() * 20) + 1 });
-    }
-  }
-  draw();
-}
-
-function edgeKey(a, b) { return [a, b].sort().join('-'); }
-
-function draw() {
-  svg.innerHTML = '';
-  for (const edge of edges) {
-    const [x1, y1] = positions[edge.from];
-    const [x2, y2] = positions[edge.to];
-    const key = edgeKey(edge.from, edge.to);
-    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-    line.setAttribute('x1', x1); line.setAttribute('y1', y1);
-    line.setAttribute('x2', x2); line.setAttribute('y2', y2);
-    line.setAttribute('class', `edge${selectedEdge.has(key) ? ' selected' : ''}`);
-    svg.appendChild(line);
-    const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-    text.setAttribute('x', (x1 + x2) / 2);
-    text.setAttribute('y', (y1 + y2) / 2 - 9);
-    text.setAttribute('class', 'edge-label');
-    text.setAttribute('text-anchor', 'middle');
-    text.textContent = edge.cost;
-    svg.appendChild(text);
-  }
-  for (const node of nodes) {
-    const [x, y] = positions[node];
-    const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    circle.setAttribute('cx', x); circle.setAttribute('cy', y); circle.setAttribute('r', 31);
-    circle.setAttribute('class', 'node');
-    svg.appendChild(circle);
-    const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-    text.setAttribute('x', x); text.setAttribute('y', y);
-    text.setAttribute('class', 'node-text');
-    text.textContent = node;
-    svg.appendChild(text);
-  }
-}
-
-function calculate() {
-  const parent = Object.fromEntries(nodes.map(node => [node, node]));
-  const find = node => parent[node] === node ? node : (parent[node] = find(parent[node]));
-  const union = (a, b) => {
-    a = find(a); b = find(b);
-    if (a === b) return false;
-    parent[b] = a;
-    return true;
-  };
-  const chosen = [];
-  for (const edge of [...edges].sort((a, b) => a.cost - b.cost)) {
-    if (union(edge.from, edge.to)) chosen.push(edge);
-    if (chosen.length === nodes.length - 1) break;
-  }
-  selectedEdge = new Set(chosen.map(edge => edgeKey(edge.from, edge.to)));
-  const total = chosen.reduce((sum, edge) => sum + edge.cost, 0);
-  document.getElementById('total').textContent = total;
-  document.getElementById('path').innerHTML = chosen
-    .map(edge => `<strong>${edge.from}-${edge.to}</strong>：${edge.cost}`)
-    .join('<br>');
-  draw();
-}
-
-document.getElementById('apply').addEventListener('click', () => {
-  const from = document.getElementById('from').value;
-  const to = document.getElementById('to').value;
-  const cost = Number(document.getElementById('cost').value);
-  if (from === to || !Number.isInteger(cost) || cost < 1) {
-    alert('請選擇不同的兩點，並輸入正整數 cost。');
-    return;
-  }
-  const edge = edges.find(item => edgeKey(item.from, item.to) === edgeKey(from, to));
-  edge.cost = cost;
-  selectedEdge.clear();
-  document.getElementById('total').textContent = '—';
-  document.getElementById('path').textContent = '成本已更新，請重新計算。';
-  draw();
-});
-document.getElementById('randomize').addEventListener('click', () => {
-  makeEdges();
-  selectedEdge.clear();
-  document.getElementById('total').textContent = '—';
-  document.getElementById('path').textContent = '已隨機產生成本，請開始計算。';
-});
-document.getElementById('calculate').addEventListener('click', calculate);
-makeEdges();
-</script>
 </body>
 </html>

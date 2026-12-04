@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="FIFO 排隊系統互動示範。">
+<title>排隊系統｜資料結構作業</title>
+<style>
+:root{color-scheme:light;--bg:#f4f7fb;--card:#fff;--ink:#17212b;--muted:#5e6d7d;--line:#dce4ec;--accent:#2563eb;--good:#0f766e}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Microsoft JhengHei",sans-serif}main{width:min(980px,92vw);margin:auto;padding:32px 0 48px}a{color:var(--accent);font-weight:700}h1{margin:0}h2{font-size:20px;margin:0 0 10px}.muted{color:var(--muted)}.layout{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:18px}.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px}.controls{display:grid;grid-template-columns:1fr auto;gap:8px}input,button{font:inherit;border:1px solid var(--line);border-radius:9px;padding:10px}button{background:var(--accent);color:white;border-color:var(--accent);font-weight:800;cursor:pointer}button.secondary{background:#e8eef8;color:var(--ink);border-color:var(--line)}.actions{display:flex;gap:8px;margin-top:10px}.actions button{flex:1}.queue{display:flex;gap:10px;overflow-x:auto;min-height:110px;align-items:center;padding:12px;background:#f2f6fc;border-radius:12px}.person{flex:0 0 100px;text-align:center;padding:12px 8px;border-radius:12px;background:#e2edff;border:1px solid #b8d0fa}.person:first-child{background:#d6f5eb;border-color:#8fd7bd}.person small{display:block;color:var(--muted)}.empty{color:var(--muted)}#message{min-height:26px;margin-top:10px;color:var(--good);font-weight:700}.note{margin-top:16px}.wide{grid-column:1/-1}li+li{margin-top:6px}@media(max-width:700px){.layout{grid-template-columns:1fr}.wide{grid-column:auto}}
+</style>
+</head>
+<body><main>
+<p><a href="./index.html">← 所有作業</a></p><h1>排隊系統：先進先出 FIFO</h1>
+<p class="muted">模擬顧客取號排隊。先進入隊伍的人先被服務，操作可即時觀察隊伍變化。</p>
+<div class="layout">
+<section class="card"><h2>顧客取號</h2><form id="enqueueForm" class="controls"><input id="customer" maxlength="24" placeholder="顧客姓名或號碼" aria-label="顧客姓名或號碼" required><button>加入隊伍</button></form>
+<div class="actions"><button id="serve" type="button">叫下一位</button><button id="clear" class="secondary" type="button">清空隊伍</button></div><p id="message" aria-live="polite"></p></section>
+<section class="card"><h2>目前等候順序</h2><div class="queue" id="queue" aria-live="polite"></div><p>等待人數：<strong id="count">0</strong></p></section>
+<section class="card wide"><h2>原理、複雜度與心得</h2>
+<p>佇列（Queue）遵循 FIFO（First In, First Out，先進先出）：新顧客從隊尾加入（enqueue），服務人員從隊首叫號（dequeue）。就像實際排隊，不能讓後來的人先於已等待的人接受服務。</p>
+<ul><li>以陣列搭配隊首索引時，加入與取出皆可做到 O(1)；本示範每次畫面更新會重新顯示目前顧客，展示成本為 O(n)。</li><li>空隊伍不能取出資料；本頁在空佇列時會顯示提示，不會產生不存在的顧客。</li></ul>
+<p><strong>操作心得：</strong>連續加入數位顧客後按「叫下一位」，可看出每次都移除最早加入的項目。這種結構適合印表機工作、客服排隊與作業排程。</p>
+</section></div></main>
+<script>
+const queue=[];
+const form=document.getElementById('enqueueForm');
+const input=document.getElementById('customer');
+const output=document.getElementById('queue');
+function render(){output.replaceChildren();if(!queue.length){const empty=document.createElement('span');empty.className='empty';empty.textContent='目前沒有人排隊';output.append(empty)}queue.forEach((name,index)=>{const item=document.createElement('div');item.className='person';const label=document.createElement('strong');label.textContent=name;const position=document.createElement('small');position.textContent=index===0?'隊首／下一位':`第 ${index+1} 位`;item.append(label,position);output.append(item)});document.getElementById('count').textContent=String(queue.length)}
+form.addEventListener('submit',event=>{event.preventDefault();const name=input.value.trim();if(!name)return;queue.push(name);document.getElementById('message').textContent=`${name} 已加入隊伍尾端。`;input.value='';input.focus();render()});
+document.getElementById('serve').addEventListener('click',()=>{if(!queue.length){document.getElementById('message').textContent='目前沒有顧客等候。';return}document.getElementById('message').textContent=`現在服務：${queue.shift()}`;render()});
+document.getElementById('clear').addEventListener('click',()=>{queue.length=0;document.getElementById('message').textContent='隊伍已清空。';render()});
+render();
+</script></body></html>
