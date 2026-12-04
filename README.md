@@ -15,6 +15,10 @@
 
 網站另保留 `shortest-path.html` 最短路徑示範。所有互動都在瀏覽器端執行，不需伺服器或外部套件。
 
+## LINE 餐廳訂位系統
+
+同一儲存庫也包含 LINE 訂位 Webhook 與管理後台。部署設定、LINE/Email 環境變數、營業時段與本機測試方式請參考 [`LINE-DEPLOY.md`](./LINE-DEPLOY.md)。餐廳系統需要 Render 等可執行 Python 的服務；GitHub Pages 僅負責上方靜態作業頁面。
+
 ## GitHub Pages
 
 在 GitHub 儲存庫設定中開啟 **Settings → Pages**，選擇 `Deploy from a branch`、`main` 分支和 `/ (root)` 資料夾。發布後，作業入口網址為：

@@ -25,6 +25,12 @@ DATABASE_PATH = Path(
 )
 MAX_BODY_SIZE = 1_000_000
 EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+TAIPEI_TIMEZONE = timezone(timedelta(hours=8))
+DINING_DURATION = timedelta(hours=2)
+TABLES_BY_SIZE = {
+    "雙人桌": 6,
+    "四人桌": 6,
+}
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
@@ -88,19 +94,95 @@ def database():
     connection = connect_database()
     try:
         with connection:
+            connection.execute("BEGIN IMMEDIATE")
             yield connection
     finally:
         connection.close()
 
 
 def initialize_database():
-    with database() as connection:
+    connection = connect_database()
+    try:
         connection.execute("PRAGMA journal_mode=WAL")
-        create_schema(connection)
+        with connection:
+            create_schema(connection)
+    finally:
+        connection.close()
 
 
 def now_utc():
     return datetime.now(timezone.utc).isoformat()
+
+
+def today_in_taipei():
+    return datetime.now(TAIPEI_TIMEZONE).date()
+
+
+def taipei_datetime(reservation_date, reservation_time):
+    return datetime.combine(
+        date.fromisoformat(reservation_date),
+        datetime.strptime(reservation_time, "%H:%M").time(),
+        tzinfo=TAIPEI_TIMEZONE,
+    )
+
+
+def reservation_time_error(reservation_date, reservation_time):
+    try:
+        booking_start = taipei_datetime(reservation_date, reservation_time)
+    except (TypeError, ValueError):
+        return "時間格式錯誤，請使用 HH:MM，例如：12:00。"
+
+    sessions = (
+        (datetime.strptime("11:30", "%H:%M").time(), datetime.strptime("14:30", "%H:%M").time()),
+        (datetime.strptime("17:00", "%H:%M").time(), datetime.strptime("20:00", "%H:%M").time()),
+    )
+    for opening, closing in sessions:
+        session_start = datetime.combine(booking_start.date(), opening, tzinfo=TAIPEI_TIMEZONE)
+        session_end = datetime.combine(booking_start.date(), closing, tzinfo=TAIPEI_TIMEZONE)
+        if session_start <= booking_start < session_end:
+            if booking_start + DINING_DURATION <= session_end:
+                return None
+            latest_start = (session_end - DINING_DURATION).strftime("%H:%M")
+            return (
+                f"這個時段太接近打烊，需保留 2 小時用餐時間。"
+                f"此餐期最晚入座時間為 {latest_start}。"
+            )
+    return "無法符合營業時間：營業時段為 11:30–14:30、17:00–20:00。"
+
+
+def find_available_table(connection, reservation_date, reservation_time, party_size):
+    table_prefix = "雙人桌" if party_size <= 2 else "四人桌"
+    requested_start = taipei_datetime(reservation_date, reservation_time)
+    requested_end = requested_start + DINING_DURATION
+    reservations = connection.execute(
+        """SELECT reservation_time, table_name FROM reservations
+           WHERE reservation_date = ? AND status = '已確認'""",
+        (reservation_date,),
+    ).fetchall()
+    occupied_tables = set()
+    for reservation in reservations:
+        existing_start = taipei_datetime(reservation_date, reservation["reservation_time"])
+        existing_end = existing_start + DINING_DURATION
+        if existing_start < requested_end and existing_end > requested_start:
+            occupied_tables.add(reservation["table_name"])
+
+    for number in range(1, TABLES_BY_SIZE[table_prefix] + 1):
+        table_name = f"{table_prefix}-{number}"
+        if table_name not in occupied_tables:
+            return table_name
+    return None
+
+
+def reservations_for_date(connection, selected_date):
+    rows = connection.execute(
+        """SELECT id, reservation_date, reservation_time, party_size,
+                  email, table_name, status, created_at
+           FROM reservations
+           WHERE status = '已確認' AND reservation_date = ?
+           ORDER BY reservation_time, table_name""",
+        (selected_date,),
+    ).fetchall()
+    return [dict(row) for row in rows]
 
 
 def parse_fields(text):
@@ -109,18 +191,23 @@ def parse_fields(text):
     if date_match:
         fields["reservation_date"] = f"{int(date_match.group(1))}-{int(date_match.group(2)):02d}-{int(date_match.group(3)):02d}"
     elif "明天" in text:
-        fields["reservation_date"] = (datetime.now().date() + timedelta(days=1)).isoformat()
+        fields["reservation_date"] = (today_in_taipei() + timedelta(days=1)).isoformat()
     elif "後天" in text:
-        fields["reservation_date"] = (datetime.now().date() + timedelta(days=2)).isoformat()
+        fields["reservation_date"] = (today_in_taipei() + timedelta(days=2)).isoformat()
     elif "今天" in text:
-        fields["reservation_date"] = datetime.now().date().isoformat()
+        fields["reservation_date"] = today_in_taipei().isoformat()
 
-    time_match = re.search(r"(下午|晚上|傍晚)?\s*(\d{1,2})[:：點時](\d{0,2})", text)
+    time_match = re.search(
+        r"(上午|早上|下午|晚上|傍晚|中午)?\s*(\d{1,2})[:：點時](\d{0,2})",
+        text,
+    )
     if time_match:
         hour = int(time_match.group(2))
         minute = int(time_match.group(3)) if time_match.group(3) else 0
-        if time_match.group(1) in {"下午", "晚上", "傍晚"} and hour < 12:
+        if time_match.group(1) in {"下午", "晚上", "傍晚", "中午"} and hour < 12:
             hour += 12
+        elif time_match.group(1) in {"上午", "早上"} and hour == 12:
+            hour = 0
         fields["reservation_time"] = f"{hour:02d}:{minute:02d}"
     else:
         time_match = re.search(r"\b(\d{1,2}):(\d{2})\b", text)
@@ -142,7 +229,12 @@ def parse_fields(text):
         value = date_label.group(1).replace("/", "-")
         parts = value.split("-")
         if len(parts) == 3:
-            fields["reservation_date"] = f"{int(parts[0])}-{int(parts[1]):02d}-{int(parts[2]):02d}"
+            try:
+                fields["reservation_date"] = (
+                    f"{int(parts[0])}-{int(parts[1]):02d}-{int(parts[2]):02d}"
+                )
+            except ValueError:
+                fields["reservation_date"] = value
     time_label = re.search(r"時間\s*[:：]\s*(\d{1,2})[:：點時]?(\d{0,2})", text)
     if time_label:
         hour = int(time_label.group(1))
@@ -167,13 +259,35 @@ def missing_fields(draft):
     return [label for key, label in labels if not draft.get(key)]
 
 
+def save_draft(connection, user_id, draft):
+    connection.execute(
+        """INSERT INTO drafts(user_id, reservation_date, reservation_time, party_size, email, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT(user_id) DO UPDATE SET
+             reservation_date = excluded.reservation_date,
+             reservation_time = excluded.reservation_time,
+             party_size = excluded.party_size,
+             email = excluded.email,
+             updated_at = excluded.updated_at""",
+        (
+            user_id,
+            draft["reservation_date"],
+            draft["reservation_time"],
+            draft["party_size"],
+            draft["email"],
+            now_utc(),
+        ),
+    )
+
+
 def process_message(connection, user_id, text):
     normalized = text.strip()
     if normalized.lower() in {"help", "說明", "幫助", "使用說明"}:
         return (
             "請提供四項資料：日期、時間、人數、Email。\n"
-            "格式範例：日期：2026-12-01；時間：18:30；人數：2；Email：guest@example.com\n"
-            "營業時間為 17:00 至 20:00，最多預約 4 人。"
+            "範例：日期：2026-12-10；時間：12:00；人數：2；Email：guest@example.com\n"
+            "營業時段：11:30–14:30、17:00–20:00；每筆保留 2 小時用餐，"
+            "最晚入座為 12:30、18:00。"
         )
     if normalized in {"取消", "重來", "取消訂位"}:
         connection.execute("DELETE FROM drafts WHERE user_id = ?", (user_id,))
@@ -207,61 +321,40 @@ def process_message(connection, user_id, text):
     draft.update(parse_fields(normalized))
     missing = missing_fields(draft)
     if missing:
-        connection.execute(
-            """INSERT INTO drafts(user_id, reservation_date, reservation_time, party_size, email, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?)
-               ON CONFLICT(user_id) DO UPDATE SET
-                 reservation_date = excluded.reservation_date,
-                 reservation_time = excluded.reservation_time,
-                 party_size = excluded.party_size,
-                 email = excluded.email,
-                 updated_at = excluded.updated_at""",
-            (
-                user_id,
-                draft["reservation_date"],
-                draft["reservation_time"],
-                draft["party_size"],
-                draft["email"],
-                now_utc(),
-            ),
+        save_draft(connection, user_id, draft)
+        return (
+            f"缺少以下資訊：{'、'.join(missing)}。\n"
+            "請補充：日期、時間、人數、Email。"
         )
-        return f"缺少以下資訊：{'、'.join(missing)}。\n請補充：日期、時間、人數、Email。"
 
     try:
         reservation_date = date.fromisoformat(draft["reservation_date"])
     except (TypeError, ValueError):
         return "日期格式錯誤，請使用 YYYY-MM-DD，例如：2026-12-01"
-    if reservation_date < datetime.now().date():
+    save_draft(connection, user_id, draft)
+    if reservation_date < today_in_taipei():
         return "此日期已過，請選擇今天或未來的日期。"
-    try:
-        reservation_time = datetime.strptime(draft["reservation_time"], "%H:%M").time()
-    except (TypeError, ValueError):
-        return "時間格式錯誤，請使用 17:00 到 20:00之間的時間。"
-    opening = datetime.strptime("17:00", "%H:%M").time()
-    closing = datetime.strptime("20:00", "%H:%M").time()
-    if reservation_time < opening or reservation_time > closing:
-        return "無法符合營業時間：餐廳營業時間為 17:00 至 20:00。"
+    time_error = reservation_time_error(draft["reservation_date"], draft["reservation_time"])
+    if time_error:
+        return time_error
     party_size = int(draft["party_size"]) if str(draft["party_size"]).isdigit() else 0
     if party_size < 1 or party_size > 4:
         return "無法符合人數：最多可預約 4 人；超過 4 人請分開訂位。"
     if not EMAIL_PATTERN.match(draft["email"].strip()):
         return "Email 格式錯誤，請提供有效的 Email 地址。"
 
-    table_prefix = "雙人桌" if party_size <= 2 else "四人桌"
-    table_name = None
-    for number in range(1, 7):
-        candidate = f"{table_prefix}-{number}"
-        used = connection.execute(
-            """SELECT 1 FROM reservations
-               WHERE reservation_date = ? AND reservation_time = ?
-                 AND table_name = ? AND status = '已確認' LIMIT 1""",
-            (draft["reservation_date"], draft["reservation_time"], candidate),
-        ).fetchone()
-        if not used:
-            table_name = candidate
-            break
+    table_name = find_available_table(
+        connection,
+        draft["reservation_date"],
+        draft["reservation_time"],
+        party_size,
+    )
     if not table_name:
-        return "無法符合訂位：該時段適合的人數桌已訂滿。請更換日期或時間。"
+        table_type = "雙人桌" if party_size <= 2 else "四人桌"
+        return (
+            f"很抱歉，{draft['reservation_date']} {draft['reservation_time']} "
+            f"{table_type}已客滿。請改選其他時間或日期。"
+        )
 
     connection.execute(
         """INSERT INTO reservations
@@ -334,7 +427,7 @@ def build_reply(connection, event):
     if event.get("type") == "follow":
         return (
             "你好！我是餐廳訂位助理。請傳送日期、時間、人數和 Email；"
-            "營業時間為 17:00 至 20:00。輸入「說明」查看格式。"
+            "營業時段為 11:30–14:30、17:00–20:00。輸入「說明」查看格式。"
         )
     message = event.get("message") or {}
     if not isinstance(message, dict):
@@ -409,17 +502,97 @@ def send_notification_email(recipient, subject, body):
 
 
 ADMIN_PAGE = """<!doctype html>
-<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>餐廳訂位後台</title><style>
-body{margin:0;background:#f4f6f3;font:15px system-ui;color:#1f2937}.wrap{max-width:1100px;margin:auto;padding:24px}h1{margin:0 0 20px}.grid{display:flex;gap:12px;margin-bottom:18px}.box{background:#fff;border:1px solid #dfe6df;border-radius:12px;padding:14px 18px;min-width:150px}.box strong{display:block;font-size:24px}table{width:100%;border-collapse:collapse;background:#fff}th,td{padding:10px;border-bottom:1px solid #e7ece8;text-align:left}th{background:#edf4ef}button{border:0;border-radius:8px;padding:8px 11px;background:#087f5b;color:#fff;cursor:pointer}.cancel{background:#a33}.empty{color:#64748b}
-</style></head><body><div class="wrap"><h1>餐廳訂位後台</h1>
-<div class="grid"><div class="box">雙人桌可用<strong id="two">6</strong></div><div class="box">四人桌可用<strong id="four">6</strong></div><div class="box">總訂位數<strong id="total">0</strong></div></div>
-<table><thead><tr><th>日期</th><th>時間</th><th>人數</th><th>桌位</th><th>Email</th><th>狀態</th><th>通知</th></tr></thead><tbody id="rows"></tbody></table></div>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>餐廳訂位後台</title>
+<style>
+body{margin:0;background:#f4f6f3;font:15px/1.6 system-ui,-apple-system,"Microsoft JhengHei",sans-serif;color:#1f2937}
+.wrap{max-width:1100px;margin:auto;padding:24px}
+h1{margin:0 0 8px}
+.note{color:#526273;margin:0 0 18px}
+.filter{display:flex;align-items:end;gap:10px;flex-wrap:wrap;margin:18px 0}
+label{display:grid;gap:4px;font-weight:700}
+input,button{font:inherit;border:1px solid #cbd5df;border-radius:8px;padding:9px 11px}
+button{background:#087f5b;border-color:#087f5b;color:#fff;font-weight:700;cursor:pointer}
+.grid{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+.box{background:#fff;border:1px solid #dfe6df;border-radius:12px;padding:14px 18px;min-width:150px}
+.box strong{display:block;font-size:24px}
+.table-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;background:#fff}
+th,td{padding:10px;border-bottom:1px solid #e7ece8;text-align:left;white-space:nowrap}
+th{background:#edf4ef}
+#status{min-height:24px;color:#526273}
+.empty{color:#64748b}
+@media(max-width:600px){.wrap{padding:14px}th,td{padding:8px;font-size:13px}}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <h1>餐廳訂位後台</h1>
+  <p class="note">選擇日期查看當天訂位。每桌預留 2 小時；雙人桌與四人桌各 6 張。</p>
+  <form id="dateFilter" class="filter">
+    <label for="reservationDate">訂位日期<input id="reservationDate" type="date" required></label>
+    <button type="submit">查詢日期</button>
+  </form>
+  <div class="grid">
+    <div class="box">雙人桌總數<strong>6 張</strong></div>
+    <div class="box">四人桌總數<strong>6 張</strong></div>
+    <div class="box">所選日期訂位<strong id="total">0 筆</strong></div>
+  </div>
+  <p id="status" aria-live="polite"></p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>日期</th><th>時間</th><th>人數</th><th>桌位</th><th>Email</th><th>狀態</th><th>通知</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+</main>
 <script>
-async function load(){const r=await fetch('/admin/api/reservations');if(!r.ok){location.reload();return}const d=await r.json();document.getElementById('total').textContent=d.total;document.getElementById('two').textContent=d.two_available;document.getElementById('four').textContent=d.four_available;document.getElementById('rows').innerHTML=d.rows.map(x=>`<tr><td>${x.reservation_date}</td><td>${x.reservation_time}</td><td>${x.party_size}</td><td>${x.table_name}</td><td>${x.email}</td><td>${x.status}</td><td><button onclick="sendEmail('${x.id}')">傳送 Email</button></td></tr>`).join('')||'<tr><td colspan="7" class="empty">目前沒有訂位資料</td></tr>'}
-async function sendEmail(id){const r=await fetch('/admin/api/send-email',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})});const d=await r.json();alert(d.message||d.error||'已處理')}
-load();
-</script></body></html>"""
+const dateInput=document.getElementById('reservationDate');
+const today=new Date();
+dateInput.value=new Date(today.getTime()-today.getTimezoneOffset()*60000).toISOString().slice(0,10);
+function addCell(row,value){const cell=document.createElement('td');cell.textContent=value;row.append(cell)}
+async function loadReservations(){
+  const status=document.getElementById('status');
+  const body=document.getElementById('rows');
+  body.replaceChildren();
+  document.getElementById('total').textContent='—';
+  status.textContent='正在載入訂位資料…';
+  const response=await fetch(`/admin/api/reservations?date=${encodeURIComponent(dateInput.value)}`);
+  const data=await response.json();
+  if(!response.ok){status.textContent=data.error||'無法載入訂位資料。';return}
+  document.getElementById('total').textContent=`${data.total} 筆`;
+  if(!data.rows.length){
+    const row=document.createElement('tr');const cell=document.createElement('td');
+    cell.colSpan=7;cell.className='empty';cell.textContent='這一天沒有訂位資料。';
+    row.append(cell);body.append(row);
+  }
+  for(const item of data.rows){
+    const row=document.createElement('tr');
+    addCell(row,item.reservation_date);addCell(row,item.reservation_time);
+    addCell(row,`${item.party_size} 人`);addCell(row,item.table_name);
+    addCell(row,item.email);addCell(row,item.status);
+    const action=document.createElement('td');const button=document.createElement('button');
+    button.type='button';button.textContent='傳送 Email';
+    button.addEventListener('click',()=>sendEmail(item.id));action.append(button);row.append(action);
+    body.append(row);
+  }
+  status.textContent=`目前顯示 ${dateInput.value} 的訂位。`;
+}
+async function sendEmail(id){
+  try{
+    const response=await fetch('/admin/api/send-email',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})});
+    const data=await response.json();
+    alert(data.message||data.error||'Email 通知處理失敗。');
+  }catch(error){alert(`Email 通知失敗：${error.message}`)}
+}
+document.getElementById('dateFilter').addEventListener('submit',event=>{event.preventDefault();loadReservations()});
+loadReservations().catch(error=>{document.getElementById('status').textContent=`載入失敗：${error.message}`});
+</script>
+</body>
+</html>"""
 
 
 def serve():
@@ -446,7 +619,7 @@ def serve():
         def is_admin(self):
             password = os.environ.get("ADMIN_PASSWORD")
             if not password:
-                return True
+                return False
             authorization = self.headers.get("Authorization", "")
             if not authorization.startswith("Basic "):
                 return False
@@ -460,6 +633,9 @@ def serve():
             return hmac.compare_digest(supplied, password)
 
         def require_admin(self):
+            if not os.environ.get("ADMIN_PASSWORD"):
+                self.send_json(503, {"error": "Admin dashboard password is not configured"})
+                return False
             if self.is_admin():
                 return True
             self.send_response(401)
@@ -508,21 +684,21 @@ def serve():
             if path == "/admin/api/reservations":
                 if not self.require_admin():
                     return
+                query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
+                selected_date = query.get("date", [today_in_taipei().isoformat()])[0]
+                try:
+                    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", selected_date):
+                        raise ValueError
+                    date.fromisoformat(selected_date)
+                except ValueError:
+                    self.send_json(400, {"error": "Date must use YYYY-MM-DD format"})
+                    return
                 with database() as db:
-                    rows = db.execute(
-                        """SELECT id, reservation_date, reservation_time, party_size,
-                                  email, table_name, status, created_at
-                           FROM reservations WHERE status = '已確認'
-                           ORDER BY reservation_date, reservation_time"""
-                    ).fetchall()
-                data = [dict(row) for row in rows]
-                used_two = sum(1 for row in data if row["table_name"].startswith("雙人桌"))
-                used_four = sum(1 for row in data if row["table_name"].startswith("四人桌"))
+                    data = reservations_for_date(db, selected_date)
                 self.send_json(200, {
+                    "reservation_date": selected_date,
                     "rows": data,
                     "total": len(data),
-                    "two_available": max(0, 6 - used_two),
-                    "four_available": max(0, 6 - used_four),
                 })
                 return
             self.send_json(404, {"error": "Not found"})
