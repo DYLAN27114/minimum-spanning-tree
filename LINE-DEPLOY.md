@@ -6,10 +6,10 @@
 
 1. 將本專案中的 `app.py`、`line-assistant.html` 與 `render.yaml` 推送到 GitHub。
 2. 在 Render 建立 Blueprint，選擇該 GitHub 儲存庫並套用 `render.yaml`。
-3. 在 Render 安全地填入 `LINE_CHANNEL_SECRET` 和 `LINE_CHANNEL_ACCESS_TOKEN`。可設定 `ADMIN_PASSWORD` 保護後台；設定 SMTP_HOST、SMTP_PORT、SMTP_USERNAME、SMTP_PASSWORD 和 SMTP_FROM 啟用 Email。
+3. 在 Render 安全地填入 `LINE_CHANNEL_SECRET`、`LINE_CHANNEL_ACCESS_TOKEN` 和 `ADMIN_PASSWORD`。未設定管理密碼時，後台會拒絕存取。設定 `SMTP_HOST`、`SMTP_PORT`、`SMTP_USERNAME`、`SMTP_PASSWORD` 和 `SMTP_FROM` 啟用 Email。
 4. 等服務部署完成後，複製 Render 服務網址，在 LINE Developers Console 將 Webhook URL 設為 `https://你的服務網址/webhook`，按下 Verify，並啟用 Use webhook。
 5. LINE 官方帳號需要允許使用者傳送訊息。可選擇在 Render 設定 `LINE_ADD_FRIEND_URL`，值為官方帳號的加入好友網址，讓作業說明頁顯示加入按鈕。
-6. 開啟 Render 網址確認訂位說明頁；`/health` 應回傳 `{"status":"ok"}`。`/admin` 可查看訂位並傳送 Email。
+6. 開啟 Render 網址確認訂位說明頁；`/health` 應回傳 `{"status":"ok"}`。使用管理密碼開啟 `/admin`，選擇日期查看當天訂位並傳送 Email。
 
 `render.yaml` 使用 Render 付費 Web Service（`0.5c-512mb`）與 1 GB persistent disk，讓 SQLite 資料在重新部署後保留。Render 服務與磁碟可能會產生費用；部署前請先在 Render 確認目前價格。GitHub Pages 只能託管靜態頁面，不能代替 LINE Webhook 後端。
 
@@ -17,12 +17,14 @@
 
 ```text
 日期：2026-12-01
-時間：18:30
+時間：18:00
 人數：2
 Email：guest@example.com
 ```
 
-營業時間為 17:00 至 20:00；最多每筆預約 4 人；餐廳提供 6 張雙人桌與 6 張四人桌。欄位可以分次傳送，助理會列出尚缺欄位。資料完整且有適合桌位時會回覆預約成功並保存訂位。
+營業時段為 11:30–14:30、17:00–20:00，每桌預留 2 小時用餐，因此最晚入座時間為 12:30、18:00。最多每筆預約 4 人；餐廳提供 6 張雙人桌與 6 張四人桌，依人數配置桌型。欄位可以分次傳送，助理會列出尚缺欄位；客滿時會請顧客改選其他時間或日期。資料完整且有適合桌位時會回覆預約成功並保存訂位。
+
+後台可透過日期選擇器切換查詢日期；訂位資料依選定日期顯示。Email 通知由後台逐筆手動傳送。`line-assistant.html` 的聊天內容只是流程示意，不是 LINE 實際操作紀錄；作業截圖請在已部署的 LINE 官方帳號對話及 `/admin` 後台實際操作後擷取。
 
 ## 本機測試
 
