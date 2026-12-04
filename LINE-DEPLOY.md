@@ -11,7 +11,7 @@
 5. LINE 官方帳號需要允許使用者傳送訊息。可選擇在 Render 設定 `LINE_ADD_FRIEND_URL`，值為官方帳號的加入好友網址，讓作業說明頁顯示加入按鈕。
 6. 開啟 Render 網址確認訂位說明頁；`/health` 應回傳 `{"status":"ok"}`。使用管理密碼開啟 `/admin`，選擇日期查看當天訂位並傳送 Email。
 
-`render.yaml` 使用 Render 付費 Web Service（`0.5c-512mb`）與 1 GB persistent disk，讓 SQLite 資料在重新部署後保留。Render 服務與磁碟可能會產生費用；部署前請先在 Render 確認目前價格。GitHub Pages 只能託管靜態頁面，不能代替 LINE Webhook 後端。
+`render.yaml` 使用 Render 免費 Web Service，不需建立付費磁碟。這是作業展示設定：免費服務閒置時會休眠，SQLite 存在臨時檔案系統，重新部署或重新啟動後訂位資料可能消失；不適合正式營運。若要長期保存資料，需改用付費持久磁碟或外部資料庫。GitHub Pages 只能託管靜態頁面，不能代替 LINE Webhook 後端。
 
 ## LINE 訂位格式
 
