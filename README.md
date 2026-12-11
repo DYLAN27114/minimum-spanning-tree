@@ -17,7 +17,7 @@
 
 ## LINE 餐廳訂位系統
 
-同一儲存庫也包含 LINE 訂位 Webhook 與管理後台。部署設定、LINE/Email 環境變數、營業時段與本機測試方式請參考 [`LINE-DEPLOY.md`](./LINE-DEPLOY.md)。餐廳系統需要 Render 等可執行 Python 的服務；GitHub Pages 僅負責上方靜態作業頁面。
+同一儲存庫也包含 LINE 訂位 Webhook 與管理後台。部署方式請參考 [`LINE-DEPLOY.md`](./LINE-DEPLOY.md)，候補／提醒／查詢功能的資料結構說明與 T01–T19 實測紀錄則分別整理在 [`資料結構分析.md`](./資料結構分析.md) 和 [`測試報告.md`](./測試報告.md)。測試報告中的實際結果與截圖必須由本人連接 LINE 和後台操作後補上；單元測試不等於 LINE 實測。餐廳系統需要 Render 等可執行 Python 的服務；GitHub Pages 僅負責上方靜態作業頁面。
 
 ## GitHub Pages
 
